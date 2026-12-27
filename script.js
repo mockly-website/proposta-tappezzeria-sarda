@@ -49,35 +49,71 @@
     rootMargin: "-80px 0px 0px",
   }).observe(document.querySelector(".hero"));
 
-  // Impuntura sotto i titoli: si cuce una volta, punto per punto.
-  if (!ridotto) {
-    const ago = new IntersectionObserver(
-      (voci) =>
-        voci.forEach((x) => {
-          if (!x.isIntersecting) return;
-          x.target.parentElement.classList.replace("attesa", "cuce");
-          ago.unobserve(x.target);
-        }),
-      { threshold: 1 }
-    );
-    document.querySelectorAll("h2").forEach((t) => {
-      t.parentElement.classList.add("attesa");
-      ago.observe(t);
-    });
-  }
-
-  // Messaggio WhatsApp: si compone mentre si scrive, non parte nulla da solo.
+  // Preventivo: scelto il lavoro compaiono la sua foto e le sue domande. Non parte nulla da solo.
   const modulo = document.getElementById("modulo");
+  const scheda = modulo.querySelector(".scheda");
+  const cornice = modulo.querySelector(".cornice");
+  const foto = cornice.querySelector("img");
+  const gruppi = [...modulo.querySelectorAll(".domande")];
   const wa = document.getElementById("wa");
+  const note = document.getElementById("note");
+  modulo.hidden = false;
+
+  const scelto = () => modulo.querySelector('input[name="cosa"]:checked');
+  const gruppo = () => gruppi.find((g) => !g.hidden);
   const componi = () => {
-    const cosa = modulo.querySelector('input[name="cosa"]:checked');
-    const note = modulo.note.value.trim();
-    const testo = `Buongiorno, vorrei un preventivo${cosa ? ` per ${cosa.dataset.testo}` : ""}.${note ? `\n${note}` : ""}`;
-    wa.href = `https://wa.me/393407222697?text=${encodeURIComponent(testo)}`;
+    if (!scelto()) return;
+    const righe = [`Buongiorno, vorrei un preventivo per ${scelto().dataset.testo}.`];
+    gruppo().querySelectorAll("input").forEach((c) => {
+      const v = c.value.trim();
+      if (c.type === "checkbox") c.checked && righe.push(v);
+      else if (c.type === "radio") c.checked && righe.push(`${c.dataset.voce}: ${v.toLowerCase()}`);
+      else if (v) righe.push(`${c.dataset.voce}: ${v}${"cm" in c.dataset && /^[\d.,]+$/.test(v) ? " cm" : ""}`);
+    });
+    if (note.value.trim()) righe.push(note.value.trim());
+    wa.href = `https://wa.me/393407222697?text=${encodeURIComponent(righe.join("\n"))}`;
   };
-  modulo.addEventListener("input", componi);
+  const errore = (campo, si) => {
+    const p = document.getElementById(`e-${campo.id}`);
+    p.textContent = si ? p.dataset.testo : "";
+    campo.setAttribute("aria-invalid", si);
+  };
+  const mostra = (lavoro) => {
+    gruppi.forEach((g) => (g.hidden = g.dataset.per !== lavoro));
+    const { foto: src, alt, pos } = gruppo().dataset;
+    foto.src = src;
+    foto.alt = alt;
+    foto.style.objectPosition = pos;
+    scheda.hidden = false;
+    cornice.classList.remove("arriva");
+    void cornice.offsetWidth;
+    cornice.classList.add("arriva");
+    cornice.scrollIntoView({ block: "nearest", behavior: ridotto ? "auto" : "smooth" });
+  };
+  modulo.addEventListener("input", (e) => {
+    if (e.target.name === "cosa") mostra(e.target.value);
+    if (e.target.required && e.target.value.trim()) errore(e.target, false);
+    componi();
+  });
   modulo.addEventListener("submit", (e) => e.preventDefault());
-  componi();
+  modulo.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("input[type=text]")) {
+      e.preventDefault();
+      wa.click();
+    }
+  });
+  // Tornando indietro alcuni browser ricordano la scelta già fatta.
+  addEventListener("pageshow", () => {
+    if (scelto() && !gruppo()) mostra(scelto().value);
+    componi();
+  });
+  wa.addEventListener("click", (e) => {
+    const campo = gruppo().querySelector("[required]");
+    if (campo.value.trim()) return;
+    e.preventDefault();
+    errore(campo, true);
+    campo.focus();
+  });
 
   // Menu a tutto schermo: Esc e focus li gestisce <dialog>.
   const menu = document.querySelector(".menu");
@@ -86,9 +122,29 @@
   apri.addEventListener("click", () => {
     menu.showModal();
     menu.focus();
+    clearInterval(giro);
+    if (!ridotto) giro = setInterval(() => illumina((ora + 1) % nomi.length), 2200);
   });
+  // Una foto alla volta: cambiano da sole finché non si indica un lavoro.
+  const nomi = [...menu.querySelectorAll("nav a")];
+  const sfondi = [...menu.querySelectorAll(".sfondi img")];
+  let ora = 0;
+  let giro;
+  const illumina = (n) => {
+    ora = n;
+    [nomi, sfondi].forEach((l) => l.forEach((x, m) => x.classList.toggle("si", m === n)));
+  };
+  nomi.forEach((a, n) =>
+    ["pointerenter", "focus"].forEach((t) =>
+      a.addEventListener(t, () => {
+        clearInterval(giro);
+        illumina(n);
+      })
+    )
+  );
   let scelta = false;
   menu.addEventListener("close", () => {
+    clearInterval(giro);
     if (!scelta) apri.focus();
     scelta = false;
   });
